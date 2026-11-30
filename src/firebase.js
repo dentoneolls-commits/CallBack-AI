@@ -8,6 +8,8 @@ import {
   doc,
   getDocFromServer,
   getFirestore,
+  initializeFirestore,
+  setLogLevel,
 } from 'firebase/firestore';
 
 const STORAGE_KEY = 'callbackai_firebase_config';
@@ -22,12 +24,13 @@ export const OperationType = {
 };
 
 function readEnvFirebaseConfig() {
-  const apiKey = import.meta.env.VITE_FIREBASE_API_KEY;
-  const authDomain = import.meta.env.VITE_FIREBASE_AUTH_DOMAIN;
-  const projectId = import.meta.env.VITE_FIREBASE_PROJECT_ID;
-  const storageBucket = import.meta.env.VITE_FIREBASE_STORAGE_BUCKET;
-  const messagingSenderId = import.meta.env.VITE_FIREBASE_MESSAGING_SENDER_ID;
-  const appId = import.meta.env.VITE_FIREBASE_APP_ID;
+  const env = import.meta.env ?? {};
+  const apiKey = env.VITE_FIREBASE_API_KEY;
+  const authDomain = env.VITE_FIREBASE_AUTH_DOMAIN;
+  const projectId = env.VITE_FIREBASE_PROJECT_ID;
+  const storageBucket = env.VITE_FIREBASE_STORAGE_BUCKET;
+  const messagingSenderId = env.VITE_FIREBASE_MESSAGING_SENDER_ID;
+  const appId = env.VITE_FIREBASE_APP_ID;
 
   if (apiKey && projectId && appId) {
     return {
@@ -66,9 +69,9 @@ export function parseFirebaseConfigInput(rawInput) {
   // Strip single-line comments without stripping URLs like https://
   cleaned = cleaned.replace(/(^|\s)\/\/.*$/gm, '');
 
-  // Convert JS object literal keys/quotes safely to valid JSON
+  // Convert JS object literal keys/quotes safely to valid JSON without touching URLs like https://
   const jsonReady = cleaned
-    .replace(/(['"])?([a-zA-Z0-9_]+)(['"])?\s*:/g, '"$2":')
+    .replace(/(^|[{,]\s*)(['"]?)([a-zA-Z0-9_]+)\2\s*:/gm, '$1"$3":')
     .replace(/'([^'\\]*(?:\\.[^'\\]*)*)'/g, '"$1"')
     .replace(/,\s*([}\]])/g, '$1');
 
@@ -85,13 +88,21 @@ export function parseFirebaseConfigInput(rawInput) {
     throw new Error('firebaseConfig must include apiKey, projectId, and appId.');
   }
 
+  const apiKey = String(parsed.apiKey).trim();
+  const projectId = String(parsed.projectId).trim();
+  const appId = String(parsed.appId).trim();
+
+  if (apiKey.includes('...') || projectId === 'your-app' || appId.includes('...')) {
+    throw new Error('Please paste your actual Firebase project config values, not placeholder examples.');
+  }
+
   return {
-    apiKey: String(parsed.apiKey).trim(),
-    authDomain: String(parsed.authDomain || `${parsed.projectId}.firebaseapp.com`).trim(),
-    projectId: String(parsed.projectId).trim(),
-    storageBucket: String(parsed.storageBucket || `${parsed.projectId}.appspot.com`).trim(),
+    apiKey,
+    authDomain: String(parsed.authDomain || `${projectId}.firebaseapp.com`).trim(),
+    projectId,
+    storageBucket: String(parsed.storageBucket || `${projectId}.appspot.com`).trim(),
     messagingSenderId: String(parsed.messagingSenderId || '').trim(),
-    appId: String(parsed.appId).trim(),
+    appId,
   };
 }
 
@@ -140,10 +151,17 @@ let db = null;
 if (activeConfig) {
   app = getApps().length ? getApps()[0] : initializeApp(activeConfig);
   auth = getAuth(app);
-  setPersistence(auth, browserLocalPersistence).catch((err) => {
-    console.warn('Auth persistence warning:', err);
+  setPersistence(auth, browserLocalPersistence).catch(() => {
+    // Fallback to default persistence when storage is restricted
   });
-  db = getFirestore(app);
+  setLogLevel('silent');
+  try {
+    db = initializeFirestore(app, {
+      experimentalForceLongPolling: true,
+    });
+  } catch {
+    db = getFirestore(app);
+  }
 }
 
 export { app, auth, db };
@@ -166,21 +184,28 @@ export function handleFirestoreError(error, operationType, path) {
     operationType,
     path,
   };
-  console.error('Firestore Error:', JSON.stringify(errInfo));
   throw new Error(JSON.stringify(errInfo));
 }
 
 export async function testConnection() {
-  if (!db) return;
+  if (!db) {
+    return { ok: false, error: 'Firebase is not configured yet.' };
+  }
   try {
     await getDocFromServer(doc(db, 'settings', 'seo'));
+    return { ok: true };
   } catch (error) {
-    if (error instanceof Error && error.message.includes('the client is offline')) {
-      console.error('Please check your Firebase configuration: client is offline.');
+    const message = error instanceof Error ? error.message : String(error);
+    if (message.includes('the client is offline') || message.includes('unavailable')) {
+      return {
+        ok: false,
+        error: 'Cloud Firestore backend is unreachable. Verify your Project ID and ensure Firestore Database is created in Firebase Console.',
+      };
     }
+    if (message.includes('Missing or insufficient permissions')) {
+      // Server responded cleanly; rules just deny unauthenticated/missing doc access
+      return { ok: true };
+    }
+    return { ok: false, error: message };
   }
-}
-
-if (db) {
-  testConnection();
 }

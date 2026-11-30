@@ -1,10 +1,11 @@
 import React, { useState } from 'react';
-import { Check, Database, Trash2, X } from 'lucide-react';
+import { Check, Database, Loader2, Trash2, Wifi, X } from 'lucide-react';
 import {
   activeProjectId,
   clearManualFirebaseConfig,
   isFirebaseConfigured,
   saveManualFirebaseConfig,
+  testConnection,
 } from '../firebase.js';
 
 interface FirebaseConfigModalProps {
@@ -16,6 +17,8 @@ export const FirebaseConfigModal: React.FC<FirebaseConfigModalProps> = ({ open, 
   const [configText, setConfigText] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [saved, setSaved] = useState(false);
+  const [testing, setTesting] = useState(false);
+  const [testResult, setTestResult] = useState<{ ok: boolean; error?: string } | null>(null);
 
   if (!open) return null;
 
@@ -36,6 +39,14 @@ export const FirebaseConfigModal: React.FC<FirebaseConfigModalProps> = ({ open, 
   const handleClear = () => {
     clearManualFirebaseConfig();
     window.location.reload();
+  };
+
+  const handleTest = async () => {
+    setTesting(true);
+    setTestResult(null);
+    const res = await testConnection();
+    setTestResult(res);
+    setTesting(false);
   };
 
   return (
@@ -67,18 +78,42 @@ export const FirebaseConfigModal: React.FC<FirebaseConfigModalProps> = ({ open, 
         </div>
 
         {isFirebaseConfigured && activeProjectId && (
-          <div className="mt-4 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 flex items-center justify-between gap-3 text-xs text-emerald-900">
-            <span>
-              Connected project: <strong className="font-mono">{activeProjectId}</strong>
-            </span>
-            <button
-              type="button"
-              onClick={handleClear}
-              className="inline-flex items-center gap-1 font-semibold text-red-700 hover:underline"
-            >
-              <Trash2 className="w-3.5 h-3.5" />
-              Reset
-            </button>
+          <div className="mt-4 space-y-2">
+            <div className="rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 flex flex-wrap items-center justify-between gap-3 text-xs text-emerald-900">
+              <span>
+                Connected project: <strong className="font-mono">{activeProjectId}</strong>
+              </span>
+              <div className="flex items-center gap-3">
+                <button
+                  type="button"
+                  disabled={testing}
+                  onClick={handleTest}
+                  className="inline-flex items-center gap-1 font-semibold text-blue-700 hover:underline disabled:opacity-50"
+                >
+                  {testing ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Wifi className="w-3.5 h-3.5" />}
+                  Test Connection
+                </button>
+                <button
+                  type="button"
+                  onClick={handleClear}
+                  className="inline-flex items-center gap-1 font-semibold text-red-700 hover:underline"
+                >
+                  <Trash2 className="w-3.5 h-3.5" />
+                  Reset
+                </button>
+              </div>
+            </div>
+            {testResult && (
+              <div
+                className={`rounded-xl border px-3.5 py-2 text-xs ${
+                  testResult.ok
+                    ? 'border-emerald-200 bg-emerald-50 text-emerald-800'
+                    : 'border-amber-200 bg-amber-50 text-amber-900'
+                }`}
+              >
+                {testResult.ok ? 'Firestore connection succeeded.' : testResult.error}
+              </div>
+            )}
           </div>
         )}
 

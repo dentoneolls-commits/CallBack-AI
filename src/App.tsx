@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { onAuthStateChanged, signOut } from 'firebase/auth';
-import { doc, getDoc, onSnapshot, setDoc } from 'firebase/firestore';
+import { doc, onSnapshot, setDoc } from 'firebase/firestore';
 import { Loader2, WifiOff } from 'lucide-react';
 import { registerSW } from 'virtual:pwa-register';
 import { AuthModal } from './components/AuthModal.tsx';
@@ -113,16 +113,6 @@ export default function App() {
   useEffect(() => {
     if (!db) return;
     const seoRef = doc(db, 'settings', 'seo');
-    getDoc(seoRef)
-      .then((snap) => {
-        if (snap.exists()) {
-          setSeoSettings(snap.data() as SeoSettings);
-        }
-      })
-      .catch(() => {
-        // Ignore if not yet created
-      });
-
     const unsub = onSnapshot(
       seoRef,
       (snap) => {

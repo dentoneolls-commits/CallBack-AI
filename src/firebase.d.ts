@@ -42,4 +42,4 @@ export function handleFirestoreError(
   operationType: 'create' | 'update' | 'delete' | 'list' | 'get' | 'write',
   path: string | null
 ): never;
-export function testConnection(): Promise<void>;
+export function testConnection(): Promise<{ ok: boolean; error?: string }>;
