@@ -1,0 +1,167 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Default deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() > 0 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isOwner(uid) {
+      return isSignedIn() && request.auth.uid == uid;
+    }
+
+    function isAdmin() {
+      return isSignedIn() && (
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid)) ||
+        (
+          exists(/databases/$(database)/documents/users/$(request.auth.uid)) &&
+          get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'admin'
+        )
+      );
+    }
+
+    function isValidUserCreate(data) {
+      return data.email is string && data.email.size() <= 200
+        && data.businessName is string && data.businessName.size() >= 1 && data.businessName.size() <= 140
+        && data.trial_starts_at is string && data.trial_starts_at.size() <= 64
+        && data.trial_ends_at is string && data.trial_ends_at.size() <= 64
+        && data.subscription_status == 'trial'
+        && data.role == 'user';
+    }
+
+    function isValidPaymentCreate(data) {
+      return data.keys().hasAll(['uid', 'userEmail', 'appName', 'businessName', 'mpesaCode', 'senderPhone', 'amountKES', 'status', 'createdAt'])
+        && data.uid == request.auth.uid
+        && data.userEmail is string && data.userEmail.size() <= 200
+        && data.appName is string && data.appName.size() <= 80
+        && data.businessName is string && data.businessName.size() <= 140
+        && data.mpesaCode is string && data.mpesaCode.matches('^[A-Z0-9]{8,14}$')
+        && data.senderPhone is string && data.senderPhone.size() >= 9 && data.senderPhone.size() <= 32
+        && data.amountKES is number && data.amountKES > 0
+        && data.status == 'pending'
+        && data.createdAt is string && data.createdAt.size() <= 64;
+    }
+
+    function isValidLead(data) {
+      return data.uid == request.auth.uid
+        && data.callerPhone is string && data.callerPhone.size() <= 32
+        && data.callerName is string && data.callerName.size() <= 80
+        && data.callTimestamp is string && data.callTimestamp.size() <= 64
+        && data.status in ['New', 'In Conversation', 'Booked']
+        && data.createdAt is string && data.createdAt.size() <= 64;
+    }
+
+    function isValidMessage(data) {
+      return data.uid == request.auth.uid
+        && data.leadId is string && isValidId(data.leadId)
+        && data.sender in ['customer', 'ai', 'owner']
+        && data.body is string && data.body.size() >= 1 && data.body.size() <= 1000
+        && data.createdAt is string && data.createdAt.size() <= 64;
+    }
+
+    function isValidQuote(data) {
+      return data.uid == request.auth.uid
+        && data.slug is string && data.slug.matches('^[a-z0-9\\-]+$') && data.slug.size() <= 80
+        && data.businessName is string && data.businessName.size() <= 140
+        && data.serviceTitle is string && data.serviceTitle.size() <= 140
+        && data.estimatedPriceUsd is number && data.estimatedPriceUsd >= 0
+        && data.currencyCode is string && data.currencyCode.size() == 3
+        && data.createdAt is string && data.createdAt.size() <= 64;
+    }
+
+    // Users collection: PII isolated to owner and admin
+    match /users/{uid} {
+      allow get: if isValidId(uid) && (isOwner(uid) || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isValidId(uid) && isOwner(uid) && isValidUserCreate(incoming());
+      allow update: if isValidId(uid) && (
+        isAdmin() ||
+        (
+          isOwner(uid) &&
+          incoming().role == existing().role &&
+          incoming().trial_starts_at == existing().trial_starts_at &&
+          incoming().trial_ends_at == existing().trial_ends_at &&
+          incoming().subscription_expires_at == existing().subscription_expires_at &&
+          (
+            incoming().subscription_status == existing().subscription_status ||
+            (existing().subscription_status == 'trial' && incoming().subscription_status == 'pending')
+          )
+        )
+      );
+      allow delete: if false;
+    }
+
+    // Admin registry collection
+    match /admins/{uid} {
+      allow get: if isOwner(uid) || isAdmin();
+      allow list, write: if false;
+    }
+
+    // Payments collection: scoped to owner or admin
+    match /payments/{paymentId} {
+      allow get: if isValidId(paymentId) && isSignedIn() && (existing().uid == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (resource.data.uid == request.auth.uid || isAdmin());
+      allow create: if isValidId(paymentId) && isSignedIn() && isValidPaymentCreate(incoming());
+      allow update: if isValidId(paymentId) && isAdmin()
+        && existing().status == 'pending'
+        && incoming().status in ['approved', 'rejected']
+        && incoming().uid == existing().uid;
+      allow delete: if false;
+    }
+
+    // Leads collection: strictly scoped to owner uid
+    match /leads/{leadId} {
+      allow get: if isValidId(leadId) && isSignedIn() && existing().uid == request.auth.uid;
+      allow list: if isSignedIn() && resource.data.uid == request.auth.uid;
+      allow create: if isValidId(leadId) && isSignedIn() && isValidLead(incoming());
+      allow update: if isValidId(leadId) && isSignedIn() && existing().uid == request.auth.uid
+        && incoming().uid == existing().uid
+        && isValidLead(incoming());
+      allow delete: if isValidId(leadId) && isSignedIn() && existing().uid == request.auth.uid;
+    }
+
+    // Messages collection: strictly scoped to owner uid
+    match /messages/{messageId} {
+      allow get: if isValidId(messageId) && isSignedIn() && existing().uid == request.auth.uid;
+      allow list: if isSignedIn() && resource.data.uid == request.auth.uid;
+      allow create: if isValidId(messageId) && isSignedIn() && isValidMessage(incoming());
+      allow update, delete: if false;
+    }
+
+    // Quotes collection: public get for /quote/[slug], owner list & write
+    match /quotes/{slug} {
+      allow get: if isValidId(slug);
+      allow list: if isSignedIn() && resource.data.uid == request.auth.uid;
+      allow create: if isValidId(slug) && isSignedIn() && isValidQuote(incoming());
+      allow update: if isValidId(slug) && isSignedIn() && existing().uid == request.auth.uid && incoming().uid == existing().uid;
+      allow delete: if isValidId(slug) && isSignedIn() && existing().uid == request.auth.uid;
+    }
+
+    // SEO Settings: publicly readable for meta tag injection, admin-only write
+    match /settings/seo {
+      allow get: if true;
+      allow list: if false;
+      allow create, update: if isAdmin()
+        && incoming().verificationCode is string
+        && incoming().verificationCode.size() <= 200;
+      allow delete: if false;
+    }
+  }
+}

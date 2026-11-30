@@ -1,0 +1,133 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "User Profile",
+      "description": "Authenticated CallBack AI business owner account, 7-day trial state, subscription status, and AI receptionist settings.",
+      "type": "object",
+      "properties": {
+        "email": { "type": "string", "format": "email", "maxLength": 200 },
+        "fullName": { "type": "string", "maxLength": 120 },
+        "businessName": { "type": "string", "maxLength": 140 },
+        "trial_starts_at": { "type": "string", "format": "date-time" },
+        "trial_ends_at": { "type": "string", "format": "date-time" },
+        "subscription_status": { "type": "string", "enum": ["trial", "pending", "active"] },
+        "subscription_expires_at": { "type": "string", "format": "date-time" },
+        "role": { "type": "string", "enum": ["user", "admin"] },
+        "industry": { "type": "string", "maxLength": 100 },
+        "forwardingNumber": { "type": "string", "maxLength": 40 },
+        "greetingSms": { "type": "string", "maxLength": 500 },
+        "businessHours": { "type": "string", "maxLength": 200 },
+        "servicesFaq": { "type": "string", "maxLength": 1500 },
+        "bookingLink": { "type": "string", "maxLength": 300 },
+        "aiAutoReplyEnabled": { "type": "boolean" },
+        "avgJobValueUsd": { "type": "number" },
+        "preferredCurrency": { "type": "string", "maxLength": 3 }
+      },
+      "required": ["email", "businessName", "trial_starts_at", "trial_ends_at", "subscription_status", "role"]
+    },
+    "PaymentSubmission": {
+      "title": "M-Pesa Payment Submission",
+      "description": "M-Pesa Pochi la Biashara payment confirmation submitted by a user for admin verification.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128 },
+        "userEmail": { "type": "string", "format": "email", "maxLength": 200 },
+        "appName": { "type": "string", "maxLength": 80 },
+        "businessName": { "type": "string", "maxLength": 140 },
+        "mpesaCode": { "type": "string", "pattern": "^[A-Z0-9]{8,14}$", "maxLength": 14 },
+        "senderPhone": { "type": "string", "maxLength": 32 },
+        "amountKES": { "type": "number" },
+        "status": { "type": "string", "enum": ["pending", "approved", "rejected"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "reviewedAt": { "type": "string", "format": "date-time" },
+        "reviewedBy": { "type": "string", "maxLength": 200 }
+      },
+      "required": ["uid", "userEmail", "appName", "mpesaCode", "senderPhone", "amountKES", "status", "createdAt"]
+    },
+    "MissedCallLead": {
+      "title": "Missed Call Lead",
+      "description": "Missed caller record scoped by user uid.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128 },
+        "callerPhone": { "type": "string", "maxLength": 32 },
+        "callerName": { "type": "string", "maxLength": 80 },
+        "callTimestamp": { "type": "string", "format": "date-time" },
+        "status": { "type": "string", "enum": ["New", "In Conversation", "Booked"] },
+        "aiPaused": { "type": "boolean" },
+        "estimatedValueUsd": { "type": "number" },
+        "appointmentTime": { "type": "string", "maxLength": 120 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "callerPhone", "callerName", "callTimestamp", "status", "createdAt"]
+    },
+    "LeadMessage": {
+      "title": "Lead SMS Message",
+      "description": "SMS thread message for a missed caller scoped by uid and leadId.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128 },
+        "leadId": { "type": "string", "maxLength": 128 },
+        "sender": { "type": "string", "enum": ["customer", "ai", "owner"] },
+        "body": { "type": "string", "maxLength": 1000 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "leadId", "sender", "body", "createdAt"]
+    },
+    "PublicQuote": {
+      "title": "Public Service Quote",
+      "description": "Shareable service quote calculator link readable publicly at /quote/[slug].",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128 },
+        "slug": { "type": "string", "pattern": "^[a-z0-9\\-]+$", "maxLength": 80 },
+        "businessName": { "type": "string", "maxLength": 140 },
+        "serviceTitle": { "type": "string", "maxLength": 140 },
+        "estimatedPriceUsd": { "type": "number" },
+        "currencyCode": { "type": "string", "maxLength": 3 },
+        "bookingLink": { "type": "string", "maxLength": 300 },
+        "notes": { "type": "string", "maxLength": 600 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "slug", "businessName", "serviceTitle", "estimatedPriceUsd", "currencyCode", "createdAt"]
+    },
+    "SeoSettings": {
+      "title": "SEO Settings",
+      "description": "Global Google Search Console verification code and canonical domain settings.",
+      "type": "object",
+      "properties": {
+        "verificationCode": { "type": "string", "maxLength": 200 },
+        "siteUrl": { "type": "string", "maxLength": 300 },
+        "updatedAt": { "type": "string", "format": "date-time" },
+        "updatedBy": { "type": "string", "maxLength": 200 }
+      },
+      "required": ["verificationCode"]
+    }
+  },
+  "firestore": {
+    "/users/{uid}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Per-user account, 7-day trial, subscription status, and AI configuration."
+    },
+    "/payments/{paymentId}": {
+      "schema": { "$ref": "#/entities/PaymentSubmission" },
+      "description": "M-Pesa Pochi la Biashara submissions pending admin approval."
+    },
+    "/leads/{leadId}": {
+      "schema": { "$ref": "#/entities/MissedCallLead" },
+      "description": "Missed-call leads scoped to the owning user uid."
+    },
+    "/messages/{messageId}": {
+      "schema": { "$ref": "#/entities/LeadMessage" },
+      "description": "SMS messages belonging to missed-call leads scoped by uid."
+    },
+    "/quotes/{slug}": {
+      "schema": { "$ref": "#/entities/PublicQuote" },
+      "description": "Shareable service quote pages readable publicly at /quote/[slug]."
+    },
+    "/settings/seo": {
+      "schema": { "$ref": "#/entities/SeoSettings" },
+      "description": "Publicly readable Search Console verification meta tag configuration."
+    }
+  }
+}

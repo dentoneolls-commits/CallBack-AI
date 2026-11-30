@@ -1,0 +1,6 @@
+{
+  "name": "CallBack AI",
+  "description": "AI Missed-Call & Lead Recovery System for service businesses. Automatically text back missed callers and book appointments 24/7.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
