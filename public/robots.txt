@@ -3,4 +3,4 @@ Allow: /
 Disallow: /dashboard
 Disallow: /admin
 
-Sitemap: https://ais-dev-mqq4en722y2zbmbpt2nklw-721599435320.europe-west2.run.app/sitemap.xml
+Sitemap: https://callback-ai.vercel.app/sitemap.xml

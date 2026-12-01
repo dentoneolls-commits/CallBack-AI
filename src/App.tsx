@@ -57,7 +57,7 @@ export default function App() {
   const [uid, setUid] = useState<string | null>(null);
   const [profile, setProfile] = useState<UserProfile | null>(null);
   const [seoSettings, setSeoSettings] = useState<SeoSettings>({
-    verificationCode: 'oEsNg0VUurX_Zg8IsxGA9f8hK81NG-99uabhvCnNh3s',
+    verificationCode: 'ZUUd5e-XCyNfSoGddmdyZ2jhKIJxr1fKt9aVWX_qN9k',
     siteUrl: typeof window !== 'undefined' ? window.location.origin : '',
   });
 
